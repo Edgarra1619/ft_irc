@@ -12,13 +12,13 @@ int main(int argc, char **argv)
 	}
 	try
 	{
-		Server server(parse_num(argv[1], "port"), argv[2]);
+		Server server(parse_num(argv[1]), argv[2]);
 		while (true)
 			server.Loop();
 	}
 	catch (const std::exception& e)
 	{
-		std::cerr << e.what() << '\n';
+		std::cerr << e.what() << " on argument port\n";
 		return 1;
 	}
 	return 0;

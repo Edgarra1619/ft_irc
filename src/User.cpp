@@ -54,7 +54,7 @@ void User::SplitMessages(void)
 			message = received.substr(0, pos + Message::delim.size());
 		else
 			message = received.substr(0, Message::size_max - Message::delim.size()) + Message::delim;
-		pending.push(Message(message, *this));
+		pending.push(Message(":" + nickname + message));
 
 		received.erase(0, pos + Message::delim.size());
 

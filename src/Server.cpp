@@ -1,16 +1,19 @@
 #include <irc/Server.hpp>
 #include <irc/Message.hpp>
+#include <irc/NumericReplyCode.hpp>
+#include <irc/utils.hpp>
 
 #include <iostream>
 #include <cerrno>
 #include <cstring>
 
+#include <string>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
 
-Server::Server(const int port, const std::string& password) : password(password)
+Server::Server(const int port, const std::string& password) : prefix("example.com"), password(password)
 {
 	const int listen_fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, IPPROTO_TCP);
 	if (listen_fd == -1)
@@ -59,6 +62,7 @@ void Server::Loop(void)
 	for (; user != users.end(); ++user, ++poll_fd)
 		user->Loop(poll_fd->revents);
 
+	ProcessMessages();
 	//process pending user messages
 
 	if (poll_fds.front().revents & POLLIN)
@@ -67,14 +71,141 @@ void Server::Loop(void)
 
 void Server::ProcessMessages(void)
 {
-	for (std::vector<User>::iterator user = users.begin(); user < users.end(); user++)
+	for (std::vector<User>::iterator user = users.begin(); user != users.end(); user++)
 	{
-		if (!user->pending.empty())
-			std::cout << user->nickname << ":" << std::endl;
-		for (Message *message = &user->pending.front(); user->pending.empty(); message = &user->pending.front())
+		for (;!user->pending.empty(); user->pending.pop())
 		{
-			std::cout << (std::string) *message << std::endl;
-			user->pending.pop();
+			Message *message = &user->pending.front();
+			std::cout << user->nickname << " sending:\n";
+			std::cout << (std::string) *message << std::flush;
+			if (message->command == "PING")
+			{
+				//respond to a pong
+
+				message->command = "PONG";
+				message->prefix = prefix;
+				user->SendData(*message);
+			}
+			else if(message->command == "PASS")
+			{
+				//store the connection password for registering, but do not validate
+
+				//ERR_NEEDMOREPARAMS
+				//ERR_ALREADYREGISTRED
+			}
+			else if(message->command == "QUIT")
+			{
+				//Disconnect this user
+
+			}
+			else if(message->command == "NICK")
+			{
+				//Validate and store User.nickname
+
+				//ERR_NONICKNAMEGIVEN
+				//ERR_ERRONEUSNICKNAME
+				//ERR_NICKNAMEINUSE
+				//ERR_NICKCOLLISION
+			}
+			else if(message->command == "USER")
+			{
+				//Validate and store User.username
+
+				//ERR_NEEDMOREPARAMS
+				//ERR_ALREADYREGISTRED
+			}
+			else if(message->command == "PRIVMSG")
+			{
+				//Send message to user or channel, if possible
+
+				//ERR_NOSUCHNICK
+				//ERR_CANNOTSENDTOCHAN
+				//ERR_TOOMANYTARGETS
+				//ERR_NORECIPIENT
+				//ERR_NOTEXTTOSEND
+				//ERR_NOTOPLEVEL
+				//ERR_WILDTOPLEVEL
+				//ERR_NOTREGISTERED
+			}
+			else if(message->command == "JOIN")
+			{
+				//Join a channel(s). If it doesn't exist, create it
+
+				//RPL_NOTOPIC
+				//RPL_TOPIC
+				//RPL_NAMREPLY
+				//ERR_NOSUCHCHANNEL
+				//ERR_TOOMANYCHANNELS
+				//ERR_NEEDMOREPARAMS
+				//ERR_NOTREGISTERED
+				//ERR_CHANNELISFULL
+				//ERR_INVITEONLYCHAN
+				//ERR_BANNEDFROMCHAN
+				//ERR_BADCHANNELKEY
+			}
+			else if(message->command == "PART")
+			{
+				//Leave a channel(s)
+
+				//ERR_NOSUCHCHANNEL
+				//ERR_NOTONCHANNEL
+				//ERR_NEEDMOREPARAMS
+				//ERR_NOTREGISTERED
+			}
+			else if(message->command == "KICK")
+			{
+				//Kick someone from a channel
+
+				//ERR_NOSUCHCHANNEL
+				//ERR_NOTONCHANNEL
+				//ERR_NEEDMOREPARAMS
+				//ERR_NOTREGISTERED
+				//ERR_CHANOPRIVSNEEDED
+			}
+			else if(message->command == "INVITE")
+			{
+				//Invite people to a channel
+
+				//RPL_INVITING
+				//ERR_NOSUCHNICK
+				//ERR_NOTONCHANNEL
+				//ERR_USERONCHANNEL
+				//ERR_NEEDMOREPARAMS
+				//ERR_NOTREGISTERED
+				//ERR_CHANOPRIVSNEEDED
+			}
+			else if(message->command == "TOPIC")
+			{
+				//Change the channel topic
+
+				//RPL_NOTOPIC
+				//RPL_TOPIC
+				//ERR_NEEDMOREPARAMS
+				//ERR_NOTONCHANNEL
+				//ERR_NOTREGISTERED
+				//ERR_CHANOPRIVSNEEDED
+			}
+			else if(message->command == "MODE")
+			{
+				//Change channel modes (ft_irc does not implement user modes)
+
+				//RPL_CHANNELMODEIS
+				//RPL_BANLIST
+				//RPL_ENDOFBANLIST
+				//ERR_NOSUCHNICK
+				//ERR_NOTONCHANNEL
+				//ERR_NEEDMOREPARAMS
+				//ERR_CHANOPRIVSNEEDED
+				//ERR_KEYSET
+				//ERR_UNKNOWNMODE
+				//ERR_NOSUCHCHANNEL
+				//ERR_NOTREGISTERED
+			}
+			else
+			{
+				user->SendData(":" + prefix + " " + NumericReplyString(ERR_UNKNOWNCOMMAND) + "\r\n");
+				//ERR_UNKNOWNCOMMAND
+			}
 		}
 	}
 }
